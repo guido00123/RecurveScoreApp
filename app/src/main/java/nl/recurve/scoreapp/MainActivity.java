@@ -571,46 +571,139 @@ public class MainActivity extends Activity {
     void writeExcel(OutputStream output) throws IOException {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        sb.append("<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">\n");
+        sb.append("<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" ");
+        sb.append("xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">\n");
+
+        // Werkblad 1: bestaande gedetailleerde export
         sb.append("<Worksheet ss:Name=\"Gedetailleerde Scores\">\n<Table>\n");
-        
         sb.append("<Row>");
-        sb.append("<Cell><Data ss:Type=\"String\">Schutter</Data></Cell>");
-        sb.append("<Cell><Data ss:Type=\"String\">Beurt</Data></Cell>");
-        sb.append("<Cell><Data ss:Type=\"String\">End</Data></Cell>");
-        sb.append("<Cell><Data ss:Type=\"String\">Pijl 1</Data></Cell>");
-        sb.append("<Cell><Data ss:Type=\"String\">Pijl 2</Data></Cell>");
-        sb.append("<Cell><Data ss:Type=\"String\">Pijl 3</Data></Cell>");
-        sb.append("<Cell><Data ss:Type=\"String\">End Totaal</Data></Cell>");
+        appendExcelTextCell(sb, "Schutter");
+        appendExcelTextCell(sb, "Beurt");
+        appendExcelTextCell(sb, "End");
+        appendExcelTextCell(sb, "Pijl 1");
+        appendExcelTextCell(sb, "Pijl 2");
+        appendExcelTextCell(sb, "Pijl 3");
+        appendExcelTextCell(sb, "End Totaal");
         sb.append("</Row>\n");
 
         for (int s = 0; s < numShooters; s++) {
             String name = getShooterName(s);
-            // Sla testbeurten (t = 0 en 1) over in de export indien gewenst, of neem enkel wedstrijdbeurten (t = 2 t/m 5) mee
             for (int t = 2; t < 6; t++) {
                 String turnLabel = "Wedstrijdbeurt " + (t - 1);
                 for (int e = 0; e < 4; e++) {
-                    int fix = t * 4 + e;
-                    String p1 = getArrowScore(s, fix, 0);
-                    String p2 = getArrowScore(s, fix, 1);
-                    String p3 = getArrowScore(s, fix, 2);
+                    int endIndex = t * 4 + e;
+                    String p1 = getArrowScore(s, endIndex, 0);
+                    String p2 = getArrowScore(s, endIndex, 1);
+                    String p3 = getArrowScore(s, endIndex, 2);
                     int endSum = parseVal(p1) + parseVal(p2) + parseVal(p3);
 
                     sb.append("<Row>");
-                    sb.append("<Cell><Data ss:Type=\"String\">").append(name).append("</Data></Cell>");
-                    sb.append("<Cell><Data ss:Type=\"String\">").append(turnLabel).append("</Data></Cell>");
-                    sb.append("<Cell><Data ss:Type=\"Number\">").append(e + 1).append("</Data></Cell>");
-                    sb.append("<Cell><Data ss:Type=\"String\">").append(p1.isEmpty() ? "-" : p1).append("</Data></Cell>");
-                    sb.append("<Cell><Data ss:Type=\"String\">").append(p2.isEmpty() ? "-" : p2).append("</Data></Cell>");
-                    sb.append("<Cell><Data ss:Type=\"String\">").append(p3.isEmpty() ? "-" : p3).append("</Data></Cell>");
-                    sb.append("<Cell><Data ss:Type=\"Number\">").append(endSum).append("</Data></Cell>");
+                    appendExcelTextCell(sb, name);
+                    appendExcelTextCell(sb, turnLabel);
+                    appendExcelNumberCell(sb, e + 1);
+                    appendExcelTextCell(sb, p1.isEmpty() ? "-" : p1);
+                    appendExcelTextCell(sb, p2.isEmpty() ? "-" : p2);
+                    appendExcelTextCell(sb, p3.isEmpty() ? "-" : p3);
+                    appendExcelNumberCell(sb, endSum);
                     sb.append("</Row>\n");
                 }
             }
         }
+        sb.append("</Table>\n</Worksheet>\n");
+
+        // Werkblad 2: vier wedstrijdbeurten onder elkaar, vier ends per beurt.
+        // Elke schutter krijgt een eigen kolom; de drie pijlen en het endtotaal
+        // staan samen op één regel.
+        sb.append("<Worksheet ss:Name=\"Pijloverzicht\">\n<Table>\n");
+        sb.append("<Row>");
+        appendExcelTextCell(sb, "Ronde / End");
+        for (int s = 0; s < numShooters; s++) {
+            appendExcelTextCell(sb, getShooterName(s));
+        }
+        sb.append("</Row>\n");
+
+        int[] shooterTotals = new int[numShooters];
+        int[] arrowCounts = new int[numShooters];
+
+        for (int t = 2; t < 6; t++) {
+            sb.append("<Row>");
+            appendExcelTextCell(sb, "Wedstrijdbeurt " + (t - 1));
+            for (int s = 0; s < numShooters; s++) appendExcelTextCell(sb, "");
+            sb.append("</Row>\n");
+
+            for (int e = 0; e < 4; e++) {
+                int endIndex = t * 4 + e;
+                sb.append("<Row>");
+                appendExcelTextCell(sb, "End " + (e + 1));
+
+                for (int s = 0; s < numShooters; s++) {
+                    String p1 = getArrowScore(s, endIndex, 0);
+                    String p2 = getArrowScore(s, endIndex, 1);
+                    String p3 = getArrowScore(s, endIndex, 2);
+
+                    int endSum = parseVal(p1) + parseVal(p2) + parseVal(p3);
+                    shooterTotals[s] += endSum;
+
+                    if (!p1.trim().isEmpty()) arrowCounts[s]++;
+                    if (!p2.trim().isEmpty()) arrowCounts[s]++;
+                    if (!p3.trim().isEmpty()) arrowCounts[s]++;
+
+                    String line = (p1.isEmpty() ? "-" : p1)
+                            + " - " + (p2.isEmpty() ? "-" : p2)
+                            + " - " + (p3.isEmpty() ? "-" : p3)
+                            + " = " + endSum;
+                    appendExcelTextCell(sb, line);
+                }
+                sb.append("</Row>\n");
+            }
+        }
+
+        sb.append("<Row>");
+        appendExcelTextCell(sb, "EINDTOTAAL");
+        for (int s = 0; s < numShooters; s++) {
+            appendExcelNumberCell(sb, shooterTotals[s]);
+        }
+        sb.append("</Row>\n");
+
+        sb.append("<Row>");
+        appendExcelTextCell(sb, "Gemiddelde per 12 pijlen");
+        for (int s = 0; s < numShooters; s++) {
+            double average = arrowCounts[s] == 0
+                    ? 0.0
+                    : (double) shooterTotals[s] * 12.0 / arrowCounts[s];
+            appendExcelNumberCell(sb, String.format(Locale.ROOT, "%.1f", average));
+        }
+        sb.append("</Row>\n");
 
         sb.append("</Table>\n</Worksheet>\n</Workbook>");
         output.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    void appendExcelTextCell(StringBuilder sb, String value) {
+        sb.append("<Cell><Data ss:Type=\"String\">")
+          .append(xmlEscape(value))
+          .append("</Data></Cell>");
+    }
+
+    void appendExcelNumberCell(StringBuilder sb, int value) {
+        sb.append("<Cell><Data ss:Type=\"Number\">")
+          .append(value)
+          .append("</Data></Cell>");
+    }
+
+    void appendExcelNumberCell(StringBuilder sb, String value) {
+        sb.append("<Cell><Data ss:Type=\"Number\">")
+          .append(value)
+          .append("</Data></Cell>");
+    }
+
+    String xmlEscape(String value) {
+        if (value == null) return "";
+        return value.replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+                    .replace("\"", "&quot;")
+                    .replace("'", "&apos;");
     }
 
     void shareViaIntent() {
